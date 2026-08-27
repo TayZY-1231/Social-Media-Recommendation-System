@@ -1,0 +1,492 @@
+import java.util.*;
+
+// Node types in the heterogeneous graph
+enum NodeType {
+    USER,
+    POST
+}
+
+// Relationship types
+enum RelationType {
+    KNOWS,
+    LIKES
+}
+
+// Base class for all nodes in the graph
+abstract class Node {
+    private String id;
+    private NodeType type;
+    
+    public Node(String id, NodeType type) {
+        this.id = id;
+        this.type = type;
+    }
+    
+    public String getId() { return id; }
+    public NodeType getType() { return type; }
+    
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (o == null || getClass() != o.getClass()) return false;
+        Node node = (Node) o;
+        return Objects.equals(id, node.id);
+    }
+    
+    @Override
+    public int hashCode() {
+        return Objects.hash(id);
+    }
+}
+
+// User node
+class User extends Node {
+    private List<User> knowsList;
+    private List<Post> likedPosts;
+    
+    public User(String id) {
+        super(id, NodeType.USER);
+        this.knowsList = new ArrayList<>();
+        this.likedPosts = new ArrayList<>();
+    }
+    
+    public List<User> getKnowsList() { return knowsList; }
+    public List<Post> getLikedPosts() { return likedPosts; }
+    public List<User> getFriends() { return knowsList; }
+    
+    public void addFriend(User friend) {
+        if (!knowsList.contains(friend)) {
+            knowsList.add(friend);
+            // For undirected relationship
+            if (!friend.getKnowsList().contains(this)) {
+                friend.getKnowsList().add(this);
+            }
+        }
+    }
+    
+    public void likePost(Post post) {
+        if (!likedPosts.contains(post)) {
+            likedPosts.add(post);
+            post.addLike(this);
+        }
+    }
+    
+    @Override
+    public String toString() {
+        return "User{" + getId() + "}";
+    }
+}
+
+// Post node
+class Post extends Node {
+    private String content;
+    private List<User> likedBy;
+    
+    public Post(String id, String content) {
+        super(id, NodeType.POST);
+        this.content = content;
+        this.likedBy = new ArrayList<>();
+    }
+    
+    public String getContent() { return content; }
+    public List<User> getLikedBy() { return likedBy; }
+    
+    public void addLike(User user) {
+        if (!likedBy.contains(user)) {
+            likedBy.add(user);
+        }
+    }
+    
+    @Override
+    public String toString() {
+        return "Post{" + content + "}";
+    }
+}
+
+// Social Network Graph
+class SocialNetworkGraph {
+    private Map<String, User> users;
+    private Map<String, Post> posts;
+    
+    public SocialNetworkGraph() {
+        this.users = new HashMap<>();
+        this.posts = new HashMap<>();
+    }
+    
+    public void addUser(User user) {
+        users.put(user.getId(), user);
+    }
+    
+    public void addPost(Post post) {
+        posts.put(post.getId(), post);
+    }
+    
+    public User getUser(String id) {
+        return users.get(id);
+    }
+    
+    public Post getPost(String id) {
+        return posts.get(id);
+    }
+    
+    public Collection<User> getAllUsers() {
+        return users.values();
+    }
+    
+    public Collection<Post> getAllPosts() {
+        return posts.values();
+    }
+    
+    public void addFriendship(String user1Id, String user2Id) {
+        User u1 = users.get(user1Id);
+        User u2 = users.get(user2Id);
+        if (u1 != null && u2 != null) {
+            u1.addFriend(u2);
+        }
+    }
+    
+    public void addLike(String userId, String postId) {
+        User user = users.get(userId);
+        Post post = posts.get(postId);
+        if (user != null && post != null) {
+            user.likePost(post);
+        }
+    }
+}
+
+// Metapath Traversal Implementation
+class MetapathTraversal {
+    private SocialNetworkGraph graph;
+    
+    public MetapathTraversal(SocialNetworkGraph graph) {
+        this.graph = graph;
+    }
+    
+    /**
+     * Content Recommendation using Metapath: User -> Knows -> User -> Likes -> Post
+     * Pattern: U-K-U-L-P (2-hop path)
+     */
+    public Map<Post, Integer> recommendPosts(String targetUserId) {
+        User targetUser = graph.getUser(targetUserId);
+        if (targetUser == null) {
+            return new HashMap<>();
+        }
+        
+        Map<Post, Integer> postScores = new HashMap<>();
+        Set<Post> targetLikedPosts = new HashSet<>(targetUser.getLikedPosts());
+        
+        // Step 1: Get friends of target user (Knows relationship)
+        for (User friend : targetUser.getKnowsList()) {
+            // Step 2: Get posts liked by friends (Likes relationship)
+            for (Post post : friend.getLikedPosts()) {
+                // Don't recommend posts the user already likes
+                if (!targetLikedPosts.contains(post)) {
+                    postScores.put(post, postScores.getOrDefault(post, 0) + 1);
+                }
+            }
+        }
+        
+        // Sort by score descending
+        return sortByValueDescending(postScores);
+    }
+    
+    /**
+     * Friend Recommendation using Metapath: User -> Knows -> User -> Knows -> User
+     * Pattern: U-K-U-K-U (Friends of Friends)
+     */
+    public Map<User, Integer> recommendFriends(String targetUserId) {
+        User targetUser = graph.getUser(targetUserId);
+        if (targetUser == null) {
+            return new HashMap<>();
+        }
+        
+        Map<User, Integer> friendScores = new HashMap<>();
+        Set<User> existingFriends = new HashSet<>(targetUser.getKnowsList());
+        existingFriends.add(targetUser); // Exclude self
+        
+        // Step 1: Get friends of target user
+        for (User friend : targetUser.getKnowsList()) {
+            // Step 2: Get friends of friends (Knows relationship again)
+            for (User candidate : friend.getKnowsList()) {
+                // Don't recommend existing friends or self
+                if (!existingFriends.contains(candidate)) {
+                    friendScores.put(candidate, friendScores.getOrDefault(candidate, 0) + 1);
+                }
+            }
+        }
+        
+        // Sort by score descending
+        return sortByValueDescending(friendScores);
+    }
+    
+    /**
+     * Share Interest Recommendation: Recommend users who like the same posts
+     * Pattern: User -> Likes -> Post -> LikedBy -> User
+     */
+    public Map<User, Integer> recommendShareInterest(String targetUserId) {
+        User targetUser = graph.getUser(targetUserId);
+        if (targetUser == null) {
+            return new HashMap<>();
+        }
+        
+        Map<User, Integer> interestScores = new HashMap<>();
+        Set<User> existingFriends = new HashSet<>(targetUser.getKnowsList());
+        existingFriends.add(targetUser);
+        
+        // Step 1: Get posts liked by target user
+        for (Post post : targetUser.getLikedPosts()) {
+            // Step 2: Get users who liked the same posts
+            for (User user : post.getLikedBy()) {
+                if (!existingFriends.contains(user) && !user.equals(targetUser)) {
+                    interestScores.put(user, interestScores.getOrDefault(user, 0) + 1);
+                }
+            }
+        }
+        
+        // Sort by score descending
+        return sortByValueDescending(interestScores);
+    }
+    
+    /**
+     * Generic Metapath traversal with custom path pattern
+     * @param startUserId Starting user
+     * @param pathPattern List of relationship types to follow
+     * @param targetNodeType Type of nodes to return
+     * @return Map of target nodes with scores
+     */
+    public Map<Node, Integer> traverseMetapath(String startUserId, List<RelationType> pathPattern, NodeType targetNodeType) {
+        User startUser = graph.getUser(startUserId);
+        if (startUser == null || pathPattern.isEmpty()) {
+            return new HashMap<>();
+        }
+        
+        // Initialize with start user
+        Set<Node> currentNodes = new HashSet<>();
+        currentNodes.add(startUser);
+        Map<Node, Integer> scores = new HashMap<>();
+        
+        // Follow the path pattern
+        for (RelationType relationType : pathPattern) {
+            Set<Node> nextNodes = new HashSet<>();
+            Map<Node, Integer> nextScores = new HashMap<>();
+            
+            for (Node node : currentNodes) {
+                if (node.getType() == NodeType.USER) {
+                    User user = (User) node;
+                    
+                    if (relationType == RelationType.KNOWS) {
+                        // Traverse Knows relationship
+                        for (User friend : user.getKnowsList()) {
+                            nextNodes.add(friend);
+                            nextScores.put(friend, nextScores.getOrDefault(friend, 0) + 1);
+                        }
+                    } else if (relationType == RelationType.LIKES) {
+                        // Traverse Likes relationship
+                        for (Post post : user.getLikedPosts()) {
+                            nextNodes.add(post);
+                            nextScores.put(post, nextScores.getOrDefault(post, 0) + 1);
+                        }
+                    }
+                } else if (node.getType() == NodeType.POST) {
+                    Post post = (Post) node;
+                    
+                    if (relationType == RelationType.LIKES) {
+                        // Reverse traverse Likes (users who liked the post)
+                        for (User user : post.getLikedBy()) {
+                            nextNodes.add(user);
+                            nextScores.put(user, nextScores.getOrDefault(user, 0) + 1);
+                        }
+                    }
+                }
+            }
+            
+            currentNodes = nextNodes;
+            scores = nextScores;
+        }
+        
+        // Filter by target node type
+        Map<Node, Integer> filteredResults = new HashMap<>();
+        for (Map.Entry<Node, Integer> entry : scores.entrySet()) {
+            if (entry.getKey().getType() == targetNodeType) {
+                filteredResults.put(entry.getKey(), entry.getValue());
+            }
+        }
+        
+        return sortNodeByValueDescending(filteredResults);
+    }
+    
+    // Helper method to sort Map by value descending
+    private <K> Map<K, Integer> sortByValueDescending(Map<K, Integer> map) {
+        List<Map.Entry<K, Integer>> list = new ArrayList<>(map.entrySet());
+        list.sort((e1, e2) -> e2.getValue().compareTo(e1.getValue()));
+        
+        Map<K, Integer> sortedMap = new LinkedHashMap<>();
+        for (Map.Entry<K, Integer> entry : list) {
+            sortedMap.put(entry.getKey(), entry.getValue());
+        }
+        return sortedMap;
+    }
+    
+    private Map<Node, Integer> sortNodeByValueDescending(Map<Node, Integer> map) {
+        List<Map.Entry<Node, Integer>> list = new ArrayList<>(map.entrySet());
+        list.sort((e1, e2) -> e2.getValue().compareTo(e1.getValue()));
+        
+        Map<Node, Integer> sortedMap = new LinkedHashMap<>();
+        for (Map.Entry<Node, Integer> entry : list) {
+            sortedMap.put(entry.getKey(), entry.getValue());
+        }
+        return sortedMap;
+    }
+}
+
+// Main application
+public class SocialMediaRecommendationSystem {
+    public static void main(String[] args) {
+        // Build the social network graph based on the image
+        SocialNetworkGraph graph = new SocialNetworkGraph();
+        
+        // Create users
+        User alvin = new User("Alvin");
+        User bob = new User("Bob");
+        User henry = new User("Henry");
+        User james = new User("James");
+        User jean = new User("Jean");
+        User john = new User("John");
+        User kevin = new User("Kevin");
+        User louis = new User("Louis");
+        
+        graph.addUser(alvin);
+        graph.addUser(bob);
+        graph.addUser(henry);
+        graph.addUser(james);
+        graph.addUser(jean);
+        graph.addUser(john);
+        graph.addUser(kevin);
+        graph.addUser(louis);
+        
+        // Create posts
+        Post foodPost = new Post("F001", "Food Post");
+        Post sportsPost = new Post("S001", "Sports Post");
+        Post technologyPost = new Post("T001", "Technology Post");
+        
+        graph.addPost(foodPost);
+        graph.addPost(sportsPost);
+        graph.addPost(technologyPost);
+        
+        // Establish friendships (Knows relationships)
+        // From the image: Bob knows Henry, Kevin, James
+        graph.addFriendship("Bob", "Henry");
+        graph.addFriendship("Bob", "Kevin");
+        graph.addFriendship("Bob", "James");
+        
+        // Henry knows Bob
+        graph.addFriendship("Henry", "Bob");
+        
+        // Kevin knows Bob, Technology Post, Sports Post (posts are handled separately)
+        graph.addFriendship("Kevin", "Bob");
+        
+        // James knows Bob, Jean, Louis, John
+        graph.addFriendship("James", "Bob");
+        graph.addFriendship("James", "Jean");
+        graph.addFriendship("James", "Louis");
+        graph.addFriendship("James", "John");
+        
+        // Jean knows James, Food Post
+        graph.addFriendship("Jean", "James");
+        
+        // Louis knows James, Technology Post
+        graph.addFriendship("Louis", "James");
+        
+        // John knows James, Alvin
+        graph.addFriendship("John", "James");
+        graph.addFriendship("John", "Alvin");
+        
+        // Alvin knows John
+        graph.addFriendship("Alvin", "John");
+        
+        // Establish Likes relationships
+        // Henry likes Food Post, Sports Post
+        graph.addLike("Henry", "F001");
+        graph.addLike("Henry", "S001");
+        
+        // Bob likes Sports Post
+        graph.addLike("Bob", "S001");
+        
+        // Kevin likes Technology Post, Sports Post
+        graph.addLike("Kevin", "T001");
+        graph.addLike("Kevin", "S001");
+        
+        // Jean likes Food Post
+        graph.addLike("Jean", "F001");
+        
+        // Louis likes Technology Post
+        graph.addLike("Louis", "T001");
+        
+        // Create Metapath Traversal instance
+        MetapathTraversal recommender = new MetapathTraversal(graph);
+        
+        // Test Content Recommendation for Bob
+        System.out.println("=== Content Recommendation for Bob ===");
+        System.out.println("Bob's current liked posts: Sports Post");
+        Map<Post, Integer> postRecommendations = recommender.recommendPosts("Bob");
+        System.out.println("Recommended posts (with scores):");
+        for (Map.Entry<Post, Integer> entry : postRecommendations.entrySet()) {
+            System.out.println("  " + entry.getKey().getContent() + " (Score: " + entry.getValue() + ")");
+        }
+        // Expected: Food Post (score: 2), Technology Post (score: 1)
+        
+        // Test Friend Recommendation for Bob
+        System.out.println("\n=== Friend Recommendation for Bob ===");
+        System.out.println("Bob's current friends: Henry, Kevin, James");
+        Map<User, Integer> friendRecommendations = recommender.recommendFriends("Bob");
+        System.out.println("Recommended friends (with scores):");
+        for (Map.Entry<User, Integer> entry : friendRecommendations.entrySet()) {
+            System.out.println("  " + entry.getKey().getId() + " (Score: " + entry.getValue() + ")");
+        }
+        // Expected: John, Louis, Jean (through James)
+        
+        // Test Share Interest Recommendation for Bob
+        System.out.println("\n=== Share Interest Recommendation for Bob ===");
+        Map<User, Integer> interestRecommendations = recommender.recommendShareInterest("Bob");
+        System.out.println("Users with shared interests (with scores):");
+        for (Map.Entry<User, Integer> entry : interestRecommendations.entrySet()) {
+            System.out.println("  " + entry.getKey().getId() + " (Score: " + entry.getValue() + ")");
+        }
+        // Expected: Kevin (likes Sports Post), Henry (likes Sports Post)
+        
+        // Test Generic Metapath Traversal
+        System.out.println("\n=== Generic Metapath Traversal ===");
+        System.out.println("Metapath: User -> Knows -> User -> Likes -> Post");
+        List<RelationType> pathPattern = Arrays.asList(RelationType.KNOWS, RelationType.LIKES);
+        Map<Node, Integer> genericResults = recommender.traverseMetapath("Bob", pathPattern, NodeType.POST);
+        System.out.println("Recommended posts (with scores):");
+        for (Map.Entry<Node, Integer> entry : genericResults.entrySet()) {
+            Post post = (Post) entry.getKey();
+            System.out.println("  " + post.getContent() + " (Score: " + entry.getValue() + ")");
+        }
+        
+        // Demonstrate time complexity analysis
+        System.out.println("\n=== Time Complexity Analysis ===");
+        System.out.println("Metapath Traversal Time Complexity: O(Vp + Ep)");
+        System.out.println("where Vp = number of valid vertices and Ep = number of valid edges");
+        System.out.println("\nBenefits of Metapath Traversal:");
+        System.out.println("1. Domain-constrained: Only follows specified path patterns");
+        System.out.println("2. Efficient: Prunes non-matching edges immediately");
+        System.out.println("3. Flexible: Can be adapted for different recommendation types");
+        System.out.println("4. Scalable: Performs well on large heterogeneous graphs");
+        
+        // Print graph statistics
+        System.out.println("\n=== Graph Statistics ===");
+        System.out.println("Total Users: " + graph.getAllUsers().size());
+        System.out.println("Total Posts: " + graph.getAllPosts().size());
+        
+        int totalFriendships = 0;
+        int totalLikes = 0;
+        for (User user : graph.getAllUsers()) {
+            totalFriendships += user.getKnowsList().size();
+            totalLikes += user.getLikedPosts().size();
+        }
+        System.out.println("Total Friendships (undirected): " + totalFriendships / 2);
+        System.out.println("Total Likes: " + totalLikes);
+    }
+}
