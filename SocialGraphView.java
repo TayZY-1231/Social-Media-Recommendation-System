@@ -11,21 +11,36 @@ import java.util.*;
 public class SocialGraphView extends Pane {
 
     private Graph<? extends Displayable> graph;
-    private Map<String, String> likedPosts; // user -> post
-
-    // Store references to drawn circles for later highlight updates
+    private Map<String, Set<String>> likedPosts; // user -> set of posts
     private Map<String, Circle> userCircles = new HashMap<>();
     private Map<String, Circle> postCircles = new HashMap<>();
 
+    // Fixed coordinates for all post types
+    public static final Map<String, int[]> POST_COORDS = new HashMap<>();
+    static {
+        POST_COORDS.put("Food Post", new int[]{60, 310});
+        POST_COORDS.put("Sports Post", new int[]{400, 60});
+        POST_COORDS.put("Technology Post", new int[]{780, 260});
+        POST_COORDS.put("Memes Post", new int[]{1000, 480});     
+        POST_COORDS.put("News Post", new int[]{500, 750});    
+        POST_COORDS.put("DIY Post", new int[]{100, 600});
+    }
+
     public SocialGraphView(Graph<? extends Displayable> graph,
-                           Map<String, String> likedPosts) {
+                           Map<String, Set<String>> likedPosts) {
         this.graph = graph;
         this.likedPosts = likedPosts;
         drawGraph();
     }
 
+    public void updateGraph(Graph<? extends Displayable> newGraph,
+                            Map<String, Set<String>> newLikes) {
+        this.graph = newGraph;
+        this.likedPosts = newLikes;
+        drawGraph();
+    }
+
     private void drawGraph() {
-        // Clear any existing children
         getChildren().clear();
         userCircles.clear();
         postCircles.clear();
@@ -40,7 +55,7 @@ public class SocialGraphView extends Pane {
         for (int i = 0; i < graph.getSize(); i++) {
             List<Integer> neighbors = graph.getNeighbors(i);
             for (int v : neighbors) {
-                if (i < v) { // draw undirected once
+                if (i < v) {
                     int x1 = graph.getVertex(i).getX();
                     int y1 = graph.getVertex(i).getY();
                     int x2 = graph.getVertex(v).getX();
@@ -63,23 +78,28 @@ public class SocialGraphView extends Pane {
     private void drawLikes() {
         for (int i = 0; i < graph.getSize(); i++) {
             String person = graph.getVertex(i).getName();
-            String post = likedPosts.get(person);
-            if (post != null) {
+            Set<String> posts = likedPosts.get(person);
+            if (posts != null) {
                 int x1 = graph.getVertex(i).getX();
                 int y1 = graph.getVertex(i).getY();
-                int x2 = getPostX(post);
-                int y2 = getPostY(post);
+                for (String post : posts) {
+                    if (POST_COORDS.containsKey(post)) {
+                        int[] coords = POST_COORDS.get(post);
+                        int x2 = coords[0];
+                        int y2 = coords[1];
 
-                Line line = new Line(x1, y1, x2, y2);
-                line.setStroke(Color.DARKBLUE);
-                line.getStrokeDashArray().addAll(8.0, 5.0);
+                        Line line = new Line(x1, y1, x2, y2);
+                        line.setStroke(Color.DARKBLUE);
+                        line.getStrokeDashArray().addAll(8.0, 5.0);
 
-                Text label = new Text(
-                        (x1 + x2) / 2,
-                        (y1 + y2) / 2,
-                        "Likes"
-                );
-                getChildren().addAll(line, label);
+                        Text label = new Text(
+                                (x1 + x2) / 2,
+                                (y1 + y2) / 2,
+                                "Likes"
+                        );
+                        getChildren().addAll(line, label);
+                    }
+                }
             }
         }
     }
@@ -93,7 +113,7 @@ public class SocialGraphView extends Pane {
             Circle circle = new Circle(x, y, 35);
             circle.setFill(Color.LIGHTBLUE);
             circle.setStroke(Color.BLACK);
-            circle.setUserData(name); // store name for later lookup
+            circle.setUserData(name);
 
             Text text = new Text(x - 18, y + 5, name);
             getChildren().addAll(circle, text);
@@ -103,11 +123,10 @@ public class SocialGraphView extends Pane {
     }
 
     private void drawPosts() {
-        String[] posts = {"Food Post", "Sports Post", "Technology Post"};
-
-        for (String post : posts) {
-            int x = getPostX(post);
-            int y = getPostY(post);
+        for (String post : POST_COORDS.keySet()) {
+            int[] coords = POST_COORDS.get(post);
+            int x = coords[0];
+            int y = coords[1];
 
             Circle circle = new Circle(x, y, 42);
             circle.setFill(Color.LIGHTYELLOW);
@@ -118,6 +137,18 @@ public class SocialGraphView extends Pane {
             if (post.equals("Technology Post")) {
                 text = new Text(x - 32, y, "Technology");
                 Text text2 = new Text(x - 12, y + 15, "Post");
+                getChildren().addAll(circle, text, text2);
+            } else if (post.equals("Memes Post")) {
+                text = new Text(x - 25, y - 5, "Memes");
+                Text text2 = new Text(x - 15, y + 15, "Post");
+                getChildren().addAll(circle, text, text2);
+            } else if (post.equals("DIY Post")) {
+                text = new Text(x - 25, y, "DIY");
+                Text text2 = new Text(x - 15, y + 15, "Post");
+                getChildren().addAll(circle, text, text2);
+            } else if (post.equals("News Post")) {
+                text = new Text(x - 25, y, "News");
+                Text text2 = new Text(x - 15, y + 15, "Post");
                 getChildren().addAll(circle, text, text2);
             } else {
                 text = new Text(x - 25, y + 5, post);
@@ -130,14 +161,10 @@ public class SocialGraphView extends Pane {
 
     // ----- Highlight support -----
     public void setHighlights(Map<String, Color> highlights) {
-        // Reset all to default colors first
         clearHighlights();
-
-        // Apply new highlights
         for (Map.Entry<String, Color> entry : highlights.entrySet()) {
             String name = entry.getKey();
             Color color = entry.getValue();
-
             Circle c = userCircles.get(name);
             if (c != null) {
                 c.setFill(color);
@@ -155,30 +182,15 @@ public class SocialGraphView extends Pane {
     }
 
     public void clearHighlights() {
-        // Reset user circles
         for (Circle c : userCircles.values()) {
             c.setFill(Color.LIGHTBLUE);
             c.setStroke(Color.BLACK);
             c.setStrokeWidth(1);
         }
-        // Reset post circles
         for (Circle c : postCircles.values()) {
             c.setFill(Color.LIGHTYELLOW);
             c.setStroke(Color.BLACK);
             c.setStrokeWidth(1);
         }
-    }
-
-    // ----- Helper coordinates (same as before) -----
-    private int getPostX(String post) {
-        if (post.equals("Food Post")) return 60;
-        else if (post.equals("Sports Post")) return 400;
-        else return 740;
-    }
-
-    private int getPostY(String post) {
-        if (post.equals("Food Post")) return 360;
-        else if (post.equals("Sports Post")) return 60;
-        else return 280;
     }
 }
