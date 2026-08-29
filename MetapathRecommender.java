@@ -4,9 +4,9 @@ import java.util.*;
 
 public class MetapathRecommender {
     private Graph<user> graph;
-    private Map<String, String> likedPosts;
+    private Map<String, Set<String>> likedPosts;
 
-    public MetapathRecommender(Graph<user> graph, Map<String, String> likedPosts) {
+    public MetapathRecommender(Graph<user> graph, Map<String, Set<String>> likedPosts) {
         this.graph = graph;
         this.likedPosts = likedPosts;
     }
@@ -18,9 +18,11 @@ public class MetapathRecommender {
 
         Set<String> targetLiked = getLikedPosts(targetUser);
         for (user friend : getFriends(target)) {
-            String post = likedPosts.get(friend.getName());
-            if (post != null && !targetLiked.contains(post)) {
-                postScores.put(post, postScores.getOrDefault(post, 0) + 1);
+            Set<String> friendPosts = getLikedPosts(friend.getName());
+            for (String post : friendPosts) {
+                if (!targetLiked.contains(post)) {
+                    postScores.put(post, postScores.getOrDefault(post, 0) + 1);
+                }
             }
         }
         return sortByValueDescending(postScores);
@@ -86,16 +88,14 @@ public class MetapathRecommender {
     }
 
     private Set<String> getLikedPosts(String userName) {
-        Set<String> posts = new HashSet<>();
-        String post = likedPosts.get(userName);
-        if (post != null) posts.add(post);
-        return posts;
+        Set<String> posts = likedPosts.get(userName);
+        return posts == null ? new HashSet<>() : new HashSet<>(posts);
     }
 
     private List<user> getUsersWhoLike(String post) {
         List<user> users = new ArrayList<>();
-        for (Map.Entry<String, String> entry : likedPosts.entrySet()) {
-            if (entry.getValue().equals(post)) {
+        for (Map.Entry<String, Set<String>> entry : likedPosts.entrySet()) {
+            if (entry.getValue().contains(post)) {
                 user u = findUser(entry.getKey());
                 if (u != null) users.add(u);
             }
