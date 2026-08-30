@@ -460,7 +460,7 @@ public class ConsoleMain {
         System.out.println("  Users (" + graph.getSize() + "): " + userNames);
         System.out.println("  Posts: " + postNames);
 
-        System.out.println("\n[2] Adjacency Lists (Type-Indexed):");
+        System.out.println("\n[2] Adjacency Lists :");
         System.out.println("\n--- Users ---");
         for (user u : graph.getVertices()) {
             String name = u.getName();
