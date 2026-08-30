@@ -506,7 +506,7 @@ public class ConsoleMain {
     }
 
     private static int[] findAvailableCoordinate() {
-        int baseX = 700, baseY = 550;
+        int baseX = 750, baseY = 100;
         int stepX = 80, stepY = 80;
         for (int attempt = 0; attempt < 100; attempt++) {
             int offsetX = (attempt % 5) * stepX;
